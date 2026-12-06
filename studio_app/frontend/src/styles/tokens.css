@@ -1,0 +1,27 @@
+:root {
+  --bg-canvas: #ECEFF4;
+  --surface-primary: #FFFFFF;
+  --surface-subtle: #F6F8FB;
+  --border-subtle: #DCE2EC;
+  --border-strong: #C5D0DF;
+  --text-primary: #141B26;
+  --text-secondary: #4B596D;
+  --accent: #1D4ED8;
+  --accent-hover: #1E40AF;
+  --accent-soft: #EFF6FF;
+  --fill-stroke: #0F8A5F;
+  --fill-bg: rgba(15, 138, 95, 0.11);
+  --protect-stroke: #C9372C;
+  --protect-bg: rgba(201, 55, 44, 0.11);
+  --danger: #DC2626;
+  --warn: #B45309;
+  --ui-font: Inter, "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --code-font: "Cascadia Mono", Consolas, "Microsoft YaHei", monospace;
+  font-family: var(--ui-font);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  font-size: 14px;
+  line-height: 1.5;
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
+}

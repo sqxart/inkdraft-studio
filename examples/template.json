@@ -1,0 +1,67 @@
+{
+  "source_sha256": "bad52179f5ed0993befe7beec96234853f7586ae8b20dd4eee1bb0f3dc4a322f",
+  "page_count": 2,
+  "regions": [
+    {
+      "id": "r_purpose",
+      "page": 1,
+      "kind": "text",
+      "rect": [
+        54,
+        274,
+        541,
+        525
+      ],
+      "size_pt": 14,
+      "leading_pt": 24
+    },
+    {
+      "id": "r_formula",
+      "page": 1,
+      "kind": "math",
+      "rect": [
+        54,
+        597,
+        541,
+        750
+      ],
+      "size_pt": 17,
+      "leading_pt": 27
+    },
+    {
+      "id": "r_procedure",
+      "page": 2,
+      "kind": "text",
+      "rect": [
+        54,
+        182,
+        541,
+        509
+      ],
+      "size_pt": 14,
+      "leading_pt": 24
+    }
+  ],
+  "protected_regions": [
+    {
+      "id": "protected_header",
+      "page": 1,
+      "rect": [
+        43,
+        147,
+        552,
+        200
+      ]
+    },
+    {
+      "id": "protected_data_table",
+      "page": 2,
+      "rect": [
+        43,
+        574,
+        552,
+        758
+      ]
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inkdraft-studio"
+version = "1.0.8"
+description = "InkDraft Studio CPU-only handwritten lab report and assignment rendering engine"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "AGPL-3.0-or-later" }
+dependencies = [
+  "numpy>=2.0",
+  "fonttools>=4.0",
+  "reportlab>=4.0",
+  "PyMuPDF>=1.24,<2",
+  "Pillow>=10.0",
+  "fastapi>=0.115",
+  "starlette",
+  "uvicorn>=0.30",
+  "pydantic>=2.0",
+  "jsonschema[format-nongpl]>=4.20",
+  "httpx>=0.27",
+  "keyring>=25.0",
+]
+
+[project.optional-dependencies]
+desktop = ["pywebview>=5.0"]
+clipper = ["pyclipper>=1.3"]
+dev = ["pytest>=8.0"]
+
+[project.urls]
+Homepage = "https://github.com/sqxart/inkdraft-studio"
+Repository = "https://github.com/sqxart/inkdraft-studio"
+Issues = "https://github.com/sqxart/inkdraft-studio/issues"
+
+[project.scripts]
+inkdraft = "inkdraft_core.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["inkdraft_core*", "handwritten_lab*", "studio_app*"]
+
+[tool.setuptools.package-data]
+inkdraft_core = ["*.json"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

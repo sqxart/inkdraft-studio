@@ -1,0 +1,111 @@
+{
+  "schema_version": "1.0",
+  "seed": 20261202,
+  "dpi": 150,
+  "fonts_sha256": {
+    "MaokenYingBiKaiShuJ_0.20.ttf": "68fb84b7a7eb2c1ffab59e7b75c90176c95bc1a078c4a1f66bd516c60ac75e1a",
+    "ChenYuluoyan-2.0-Thin.ttf": "1289e42a6d1ec995d0cb23aee89efc69fc95749fbd54a610057a3e992dc453db"
+  },
+  "cases": {
+    "pendulum_sample": {
+      "page_count": 2,
+      "preflight_ok": true,
+      "pages": [
+        {
+          "page": 1,
+          "file": "pendulum_sample_p01.png",
+          "width": 1241,
+          "height": 1754,
+          "sha256": "e806b35541146495a9ea5cd0a5f9c3bee535a22c90f43399eea8ebf56a13d075"
+        },
+        {
+          "page": 2,
+          "file": "pendulum_sample_p02.png",
+          "width": 1241,
+          "height": 1754,
+          "sha256": "e8835624e1a14b6b68fae1dbb31526b04f78d098382c344ffb16699a827ec62f"
+        }
+      ]
+    },
+    "freeform_math": {
+      "page_count": 1,
+      "preflight_ok": true,
+      "realism": {
+        "paper": "lined-paper",
+        "imaging": "clean-scan"
+      },
+      "vector_pages": [
+        {
+          "page": 1,
+          "file": "freeform_math_vector_p01.png",
+          "width": 1241,
+          "height": 1754,
+          "sha256": "96dc400854c0381a802901be25432b33c12ed9ecebf3fc0af7b9872d0134ec2b"
+        }
+      ],
+      "realism_pages": [
+        {
+          "page": 1,
+          "file": "freeform_math_realism_p01.png",
+          "width": 1241,
+          "height": 1754,
+          "sha256": "280b1f7b3f2442ae1d336ae9c0ea9ebec832a6b493be029caec37664864ce0f9"
+        }
+      ]
+    },
+    "template_vera": {
+      "seed": 20261202,
+      "dpi": 150,
+      "body_font": "Vera.ttf",
+      "vera_sha256": "c4c45690b345435b2cba52ecabe275f05e49b389b39fe68ad03afbb551288d3d",
+      "page_count": 1,
+      "preflight_ok": true,
+      "template": {
+        "source_sha256": "ea6fd2075a4e2670593e68d5ca996faf683aab709843f1cba37eebcd8e1e72f8",
+        "page_count": 1,
+        "regions": [
+          {
+            "id": "r_text",
+            "page": 1,
+            "kind": "text",
+            "rect": [
+              48,
+              90,
+              540,
+              320
+            ],
+            "size_pt": 15,
+            "leading_pt": 24
+          },
+          {
+            "id": "r_math",
+            "page": 1,
+            "kind": "math",
+            "rect": [
+              48,
+              350,
+              540,
+              540
+            ],
+            "size_pt": 17,
+            "leading_pt": 27
+          }
+        ],
+        "protected_regions": []
+      },
+      "contents": {
+        "r_text": "Quadratic solution check for deterministic regression.\nFirst compute $D = b^2 - 4ac$, then verify $$x = \\frac{-b \\pm \\sqrt{D}}{2a}$$",
+        "r_math": "\\int_0^1 (3x^2 + 2x)\\,dx = 2, \\quad \\|v\\| = \\sqrt{v_x^2 + v_y^2}"
+      },
+      "pages": [
+        {
+          "page": 1,
+          "file": "template_vera_p01.png",
+          "width": 1241,
+          "height": 1754,
+          "sha256": "44425f2d27dadd126812e6987a1b33a3113bb398273fcdaa8cb3d7862202d69f"
+        }
+      ]
+    }
+  }
+}

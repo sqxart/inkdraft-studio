@@ -1,0 +1,119 @@
+{
+  "version": 2,
+  "sources": [
+    {
+      "id": "chen-native",
+      "sha256": "1289e42a6d1ec995d0cb23aee89efc69fc95749fbd54a610057a3e992dc453db",
+      "label": "辰宇落雁体原生英数",
+      "status": "native",
+      "font_path": "fonts/ChenYuluoyan-2.0-Thin.ttf",
+      "shared_symbols": [
+        "−"
+      ],
+      "profile": {
+        "internal_em": 0.006,
+        "tilt_deg": 0.2,
+        "pen_em": 0.025,
+        "reference_height_em": 0.8,
+        "rule_em": 0.025,
+        "rule_min_pt": 0.25
+      }
+    },
+    {
+      "id": "chen-legible-curved",
+      "sha256": "1289e42a6d1ec995d0cb23aee89efc69fc95749fbd54a610057a3e992dc453db",
+      "label": "辰宇落雁体数字修订（弯头）",
+      "status": "variant",
+      "font_path": "fonts/ChenYuluoyan-2.0-Thin.ttf",
+      "shared_symbols": [
+        "−"
+      ],
+      "profile": {
+        "internal_em": 0.006,
+        "tilt_deg": 0.2,
+        "pen_em": 0.025,
+        "reference_height_em": 0.8,
+        "rule_em": 0.025,
+        "rule_min_pt": 0.25,
+        "glyph_edits": {
+          "1": {
+            "id": "lab-chen-digit-fit-v1",
+            "operation": "stem-only-upright"
+          },
+          "7": {
+            "id": "lab-chen-digit-fit-v1",
+            "operation": "extend-top-left",
+            "extension_factor": 0.35
+          }
+        }
+      }
+    },
+    {
+      "id": "chen-legible",
+      "sha256": "1289e42a6d1ec995d0cb23aee89efc69fc95749fbd54a610057a3e992dc453db",
+      "label": "辰宇落雁体数字修订（平顶）",
+      "status": "variant",
+      "font_path": "fonts/ChenYuluoyan-2.0-Thin.ttf",
+      "shared_symbols": [
+        "−"
+      ],
+      "profile": {
+        "internal_em": 0.006,
+        "tilt_deg": 0.2,
+        "pen_em": 0.025,
+        "reference_height_em": 0.8,
+        "rule_em": 0.025,
+        "rule_min_pt": 0.25,
+        "glyph_edits": {
+          "1": {
+            "id": "lab-chen-digit-fit-v1",
+            "operation": "stem-only-upright"
+          },
+          "7": {
+            "id": "lab-chen-seven-flat-v2",
+            "operation": "flat-extended-top",
+            "bar_thickness_font_units": 44,
+            "left_extension_font_units": 56
+          }
+        }
+      }
+    },
+    {
+      "id": "maoken-native",
+      "sha256": "68fb84b7a7eb2c1ffab59e7b75c90176c95bc1a078c4a1f66bd516c60ac75e1a",
+      "label": "猫啃硬笔楷书原生英数",
+      "status": "native",
+      "font_path": "fonts/MaokenYingBiKaiShuJ_0.20.ttf",
+      "shared_symbols": [
+        "−"
+      ],
+      "profile": {
+        "internal_em": 0.008,
+        "tilt_deg": 0.2,
+        "pen_em": 0.028,
+        "reference_height_em": 0.8,
+        "rule_em": 0.028,
+        "rule_min_pt": 0.3
+      }
+    },
+    {
+      "id": "reenie-archived",
+      "sha256": "0ea608aa325bf9e11c9590cc0b63dcf7cd215e270784f1ebbe6fad4927b31ff8",
+      "label": "Reenie Beanie 历史参数",
+      "status": "archived",
+      "font_path": "fonts/ReenieBeanie.ttf",
+      "shared_symbols": [],
+      "profile": {
+        "internal_em": 0.008,
+        "tilt_deg": 0.2,
+        "pen_em": 0.028,
+        "reference_height_em": 0.8,
+        "rule_em": 0.045,
+        "rule_min_pt": 0.5,
+        "glyph_scale": {
+          "f": 0.86
+        }
+      }
+    }
+  ]
+}

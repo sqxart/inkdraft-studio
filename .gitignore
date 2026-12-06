@@ -1,0 +1,10 @@
+fonts/*
+!fonts/README.md
+studio_app/frontend/node_modules/
+studio_app/frontend/dist/
+public_release/
+dist/
+build/
+__pycache__/
+.venv/
+.pytest_cache/
