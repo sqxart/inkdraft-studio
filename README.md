@@ -18,8 +18,8 @@ InkDraft Studio 是一款**纯 CPU 本地运行**的手写实验报告与理工�
 
 ### 路径一：普通同学（下载即用独立桌面版）
 
-1. **下载与解压**：获取 `InkDraftStudio-windows-x64.zip`，**完整解压**到任意可写目录（支持中文与空格路径，请勿在压缩包内直接双击运行）。
-2. **双击启动**：双击解压目录内的 `InkDraftStudio.exe`（或同目录 `start_studio.bat`），应用会打开独立桌面窗口（`pywebview` + 本机 WebView2；若系统未安装 WebView2 Runtime，会友好提示并自动改用系统默认浏览器打开）。
+1. **下载与解压**：前往 [GitHub Releases 最新版](https://github.com/sqxart/inkdraft-studio/releases/latest) 下载 `InkDraftStudio-windows-x64.zip`，**完整解压**到任意可写目录（支持中文与空格路径，请勿在压缩包内直接双击运行）。
+2. **双击启动**：双击解压目录内的 `InkDraftStudio.exe`（或同目录 `start_studio.bat`），应用会打开独立桌面窗口（`pywebview` + 本机 WebView2；若系统未安装 WebView2 Runtime，会友好提示并自动改用系统默认浏览器打开）。便携 `.exe` 专注桌面 GUI 工作台；如需命令行与 Agent Skill 接入，请按下方路径二运行。
 3. **开箱体验**：
    - 便携包已随附 2 套 SIL OFL 1.1 开源字体（**猫啃硬笔楷书简体**作默认简体正文，**辰宇落雁体**作数学与英数辅字风），可在 **字体管理** 中按需在线下载其余 16 款或拖入自有 `.ttf`/`.otf` 字体；
    - 点击 **载入 3 秒示例** 体验模板填空，或切换 **自由整页作业 → 载入概率论示例**，配合 `Ctrl+Z` / `Ctrl+Y`、**工程** 弹窗（本地库与 `.inkdraft.json` 导出/导入）与 **AI 助手** 一站式完成排版与 PDF 导出。
@@ -30,7 +30,7 @@ InkDraft Studio 是一款**纯 CPU 本地运行**的手写实验报告与理工�
 1. **源码运行 Studio**：
 
    ```sh
-   python -m pip install -r requirements.txt
+   python -m pip install -e .
    # 如需源码方式启用独立桌面窗口或求和号轮廓精修，可改用：
    # python -m pip install -e ".[desktop,clipper]"
    npm --prefix studio_app/frontend ci && npm --prefix studio_app/frontend run build
@@ -39,6 +39,8 @@ InkDraft Studio 是一款**纯 CPU 本地运行**的手写实验报告与理工�
 
    默认服务地址为 `http://127.0.0.1:8775`（被占用时自动顺延），关闭终端或 `Ctrl+C` 停止。
 2. **统一 CLI（`inkdraft`，遵循 `coursekit/cli-envelope v1.0` 与 0~9 退出码）**：
+
+   完成上面的 `python -m pip install -e .`（或 `pip install .`）即可全局调用 `inkdraft` 命令；若仅通过 `pip install -r requirements.txt` 安装依赖，也可直接运行 `python -m inkdraft_core.cli ...`：
 
    ```sh
    inkdraft styles --json
@@ -49,7 +51,7 @@ InkDraft Studio 是一款**纯 CPU 本地运行**的手写实验报告与理工�
    ```
 
    `AssignmentPacket` 消费默认强制校验 **`stage == "solved"` 且 `review.human_confirmed == true`**，否则严格返回退出码 `7`（`PACKET_NOT_READY`）；路径穿越或契约错误返回退出码 `6`。
-3. **Agent Skill**：仓库已内置符合 `agentskills.io` 规范的 [`skills/inkdraft/SKILL.md`](skills/inkdraft/SKILL.md)，涵盖子命令用法、0~9 退出码表、人工确认安全门禁及简体字风避坑指南，可直接挂载给 AI Agent 调用。
+3. **Agent Skill**：仓库已内置符合 `agentskills.io` 规范的 [`skills/inkdraft/SKILL.md`](skills/inkdraft/SKILL.md)，涵盖子命令用法、0~9 退出码表、人工确认安全门禁及简体字风避坑指南。将 `skills/inkdraft/` 目录链接或复制到你的 Agent 技能目录（如 `.agents/skills/inkdraft/`）即可直接挂载调用。
 
 ### 编辑和检查一份表单
 
@@ -136,8 +138,8 @@ A freeform document needs at least one line of body text, a question, or a formu
 
 ### Path A: Students & Everyday Users (Portable Windows Desktop App)
 
-1. Extract `InkDraftStudio-windows-x64.zip` completely to a writable directory (spaces and CJK paths are supported).
-2. Double-click `InkDraftStudio.exe` (or `start_studio.bat`) to launch the standalone `pywebview` desktop window (falls back gracefully to your system browser if WebView2 Runtime is missing).
+1. Download `InkDraftStudio-windows-x64.zip` from the [latest GitHub Release](https://github.com/sqxart/inkdraft-studio/releases/latest) and extract it completely to a writable directory (spaces and CJK paths are supported).
+2. Double-click `InkDraftStudio.exe` (or `start_studio.bat`) to launch the standalone `pywebview` desktop window (falls back gracefully to your system browser if WebView2 Runtime is missing). The portable `.exe` focuses on the desktop GUI; use Path B below for CLI and Agent Skill workflows.
 3. Two SIL OFL 1.1 fonts (`Maoken` for Simplified Chinese body text and `ChenYuluoyan` for math/Latin) come bundled ready to use; user projects, autosaves, and logs live in `%LOCALAPPDATA%\InkDraft\`.
 
 ### Path B: Developers & AI Agents (Source, Unified CLI & Agent Skill)
@@ -145,7 +147,7 @@ A freeform document needs at least one line of body text, a question, or a formu
 1. Run from source (`http://127.0.0.1:8775` by default):
 
    ```sh
-   python -m pip install -r requirements.txt
+   python -m pip install -e .
    # Optional desktop window (`pywebview`) & Clipper stroke thinning:
    # python -m pip install -e ".[desktop,clipper]"
    npm --prefix studio_app/frontend ci && npm --prefix studio_app/frontend run build
@@ -154,6 +156,8 @@ A freeform document needs at least one line of body text, a question, or a formu
 
 2. Unified CLI (`inkdraft`, compliant with `coursekit/cli-envelope v1.0` & exit codes `0..9`):
 
+   Installing with `python -m pip install -e .` (or `pip install .`) registers the `inkdraft` command; if you only ran `pip install -r requirements.txt`, invoke `python -m inkdraft_core.cli ...` instead:
+
    ```sh
    inkdraft styles --json
    inkdraft render --packet ./my_packet --out ./out/homework.pdf --paper lined-paper --imaging clean-scan --strict --json
@@ -161,7 +165,8 @@ A freeform document needs at least one line of body text, a question, or a formu
    inkdraft font-audit --font ./custom.ttf --pack-id my-pen --json
    ```
 
-   Consuming `AssignmentPacket` enforces `stage == "solved"` and `review.human_confirmed == true` (otherwise exit code `7`). See [`skills/inkdraft/SKILL.md`](skills/inkdraft/SKILL.md) for the `agentskills.io` agent integration guide.
+   Consuming `AssignmentPacket` enforces `stage == "solved"` and `review.human_confirmed == true` (otherwise exit code `7`).
+3. **Agent Skill**: Link or copy `skills/inkdraft/` into your agent's skills directory (for example `.agents/skills/inkdraft/`) to enable the [`skills/inkdraft/SKILL.md`](skills/inkdraft/SKILL.md) `agentskills.io` workflow.
 
 ### Working with a form
 
