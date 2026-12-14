@@ -103,6 +103,7 @@ def _build_parser(json_mode: bool) -> _EnvelopeArgumentParser:
     p_render.add_argument("--seed", type=int, help="确定性随机种子")
     p_render.add_argument("--paper", choices=paper_realism.PAPER_PRESETS, help="纸底纹理预设")
     p_render.add_argument("--imaging", choices=paper_realism.IMAGING_PRESETS, help="成像预设")
+    p_render.add_argument("--glyph-patch", dest="glyph_patch_id", help="可选个人笔迹补丁 ID")
     p_render.add_argument("--save-project", nargs="?", const="", metavar="ID", help="将本次渲染保存为 Studio 工程，可指定工程 ID")
     p_render.add_argument("--strict", action="store_true", help="严格预检模式（越界或草稿不通过时拒绝渲染）")
 
@@ -152,7 +153,7 @@ def _handle_render(args: argparse.Namespace) -> dict[str, Any]:
         project_store.validate_project_id(project_id)
 
     options = shared.options.model_dump() if shared else {"preset": name}
-    for key in ("ink_color", "seed"):
+    for key in ("ink_color", "seed", "glyph_patch_id"):
         if getattr(args, key) is not None:
             options[key] = getattr(args, key)
     realism = shared.realism if shared else None

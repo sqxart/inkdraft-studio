@@ -21,6 +21,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 from reportlab.pdfgen import canvas
 
+from . import glyph_patch, hand_chart
 from .engine import Box, CLOSING, PHRASES, FontInk, Shape, draw_box, hpack, math_box, stable_seed
 from .math_nodes import normalize_math
 from .math_strokes import equals_width
@@ -235,6 +236,45 @@ def compile_freeform_markdown(markdown: str) -> dict:
             current_problem["blocks"].append({"kind": "heading", "line": line_no, "segments": _parse_inline_line(title, line_no)})
             idx += 1
             continue
+
+        # 手绘坐标曲线图 / 手写实验记录表围栏代码块（```handchart / ```handtable）
+        if stripped.startswith("```"):
+            fence_tag = stripped[3:].strip().lower()
+            if fence_tag in ("handchart", "handtable"):
+                ensure_problem()
+                start_line = line_no
+                idx += 1
+                fence_lines: list[str] = []
+                while idx < total:
+                    if lines[idx].strip() == "```":
+                        break
+                    fence_lines.append(lines[idx])
+                    idx += 1
+                else:
+                    raise FreeformCompileError(f"{fence_tag} 代码块未闭合，缺少结束标记 ```", line=start_line, column=1)
+                body_text = "\n".join(fence_lines)
+                try:
+                    spec = (
+                        hand_chart.parse_hand_chart_spec(body_text)
+                        if fence_tag == "handchart"
+                        else hand_chart.parse_hand_table_spec(body_text)
+                    )
+                except ValueError as exc:
+                    raise FreeformCompileError(str(exc), line=start_line, column=1) from exc
+                explicit_color = "ink_color" in body_text
+                explicit_seed = "seed" in body_text
+                current_problem["blocks"].append(
+                    {
+                        "kind": fence_tag,
+                        "line": start_line,
+                        "spec": spec,
+                        "raw": body_text,
+                        "explicit_color": explicit_color,
+                        "explicit_seed": explicit_seed,
+                    }
+                )
+                idx += 1
+                continue
 
         # 轻量 LaTeX tabular 环境
         if stripped.startswith(r"\begin{tabular}"):
@@ -505,6 +545,12 @@ def _normalize_layout(layout: dict | None, *, has_header: bool = True) -> dict:
     if not isinstance(placement, str) or placement not in ("above", "first_line", "hide"):
         raise ValueError("身份栏位置 header_placement 须为 above、first_line 或 hide")
     cfg["header_placement"] = placement
+    patch_id = layout.get("glyph_patch_id")
+    if patch_id is not None:
+        if isinstance(patch_id, str) and patch_id.strip():
+            cfg["glyph_patch_id"] = glyph_patch.validate_patch_id(patch_id.strip())
+        elif not isinstance(patch_id, str):
+            raise ValueError("个人笔迹补丁 glyph_patch_id 须为字符串或 None")
     bounds = {
         "page_width_pt": (180.0, 1200.0),
         "page_height_pt": (180.0, 1600.0),
@@ -528,7 +574,7 @@ def _normalize_layout(layout: dict | None, *, has_header: bool = True) -> dict:
             if not math.isfinite(v) or not lo <= v <= hi:
                 raise ValueError(f"自由版式参数 {k} 须在 {lo} 到 {hi} 之间")
             cfg[k] = v
-    if layout.keys() - {"snap_to_lines", "baseline_offset_pt", "header_placement"} and "math_size_pt" not in layout:
+    if layout.keys() - {"snap_to_lines", "baseline_offset_pt", "header_placement", "glyph_patch_id"} and "math_size_pt" not in layout:
         cfg["math_size_pt"] = round(cfg["text_size_pt"] * 0.98, 2)
     cfg["margin_left_pt"] = cfg["margin_x_pt"]
     cfg.setdefault("margin_right_pt", cfg["margin_x_pt"])
@@ -592,7 +638,7 @@ def normalize_tweaks(tweaks: dict | None) -> dict[str, dict[str, float]]:
 
 
 def _short_label(kind: str, units: list[_FUnit], raw: str = "") -> str:
-    prefix = {"display": "公式", "heading": "题头", "header": "身份栏"}.get(kind, "正文")
+    prefix = {"display": "公式", "heading": "题头", "header": "身份栏", "figure": "图表"}.get(kind, "正文")
     text = raw.strip() if raw else "".join(u.text for u in units).strip()
     text = re.sub(r"\s+", " ", text)
     if len(text) > 22:
@@ -612,12 +658,16 @@ class _GridCursor:
 class _FreeformEngine:
     """按指定纸幅和边距将自由作业排布成逐行矢量盒与分页结构。"""
 
-    def __init__(self, doc: dict, ink: FontInk, options: dict, layout: dict, tweaks: dict | None = None):
+    def __init__(self, doc: dict, ink: FontInk, options: dict, layout: dict, tweaks: dict | None = None, *, data_dir=None):
         """初始化墨迹、版式和逐页预检状态。"""
         self.doc = doc
+        self.data_dir = data_dir
         self.ink = _dense_math_ink(ink)
         self.opts = _options(options, ink)
         self.layout = layout
+        effective_patch_id = self.opts.get("glyph_patch_id") or layout.get("glyph_patch_id")
+        if effective_patch_id and getattr(self.ink, "glyph_patch_id", None) != effective_patch_id:
+            self.ink = glyph_patch.attach_glyph_patch(self.ink, effective_patch_id, data_dir=data_dir)
         self.tweaks = tweaks or {}
         self.natural = self.opts["naturalness"]
         self.rhythm = self.opts["rhythm"]
@@ -746,8 +796,8 @@ class _FreeformEngine:
             return Box(0.0, 0.0, 0.0)
         is_final = kind == "final"
         xs, total_w = self._positions(units, size, final=is_final, extra_spacing_em=extra_spacing_em)
-        # 居中独立公式
-        x_offset = max(0.0, (self.usable_width - total_w) * 0.5) if kind == "display" else 0.0
+        # 居中独立公式与手绘图表
+        x_offset = max(0.0, (self.usable_width - total_w) * 0.5) if kind in ("display", "figure") else 0.0
         # 行首缓漂（仅正文行）
         if kind in ("text", "final", "heading") and self.strength and self.rhythm["left_margin_drift_pt"] > 0:
             rng_m = np.random.default_rng(stable_seed(self.seed, "ff-margin", row_key))
@@ -809,13 +859,16 @@ class _FreeformEngine:
         if abs(scale - 1.0) < 1e-6 or not rotated.shapes:
             return rotated
         bx0, by0, bx1, by1 = _bounds(rotated, self.weight)
-        anchor_x = (bx0 + bx1) * 0.5 if kind == "display" else bx0
-        anchor_y = (by0 + by1) * 0.5 if kind == "display" else rotated.baseline
+        anchor_x = (bx0 + bx1) * 0.5 if kind in ("display", "figure") else bx0
+        anchor_y = (by0 + by1) * 0.5 if kind in ("display", "figure") else rotated.baseline
         return _scale_box(rotated, scale, anchor_x=anchor_x, anchor_y=anchor_y)
 
     def _compose_line_box(self, kind, units, size, row_key, tweak: dict | None = None):
-        angle = self._next_lean_deg() * (1. if kind in ("text", "final", "heading") else .35)
-        if self.layout["snap_to_lines"] and kind != "display":
+        if kind == "figure":
+            angle = 0.0
+        else:
+            angle = self._next_lean_deg() * (1. if kind in ("text", "final", "heading") else .35)
+        if self.layout["snap_to_lines"] and kind not in ("display", "figure"):
             angle = max(-1.2, min(1.2, angle))
         extra_spacing = tweak["letter_spacing_em"] if tweak else 0.0
         strike = self.opts["strikethrough"]
@@ -874,11 +927,56 @@ class _FreeformEngine:
             return replace(unit, box=box, bounds=_bounds(box, self.weight))
         return unit
 
+    def _figure_unit(self, bkind: str, blk: dict, block_key: str) -> _FUnit:
+        """将 handchart / handtable 代码块渲染为高清透明手绘插图并封装为可分页矢量盒。"""
+        spec = dict(blk["spec"])
+        target_w = min(self.usable_width, float(spec.get("width_pt", self.usable_width * 0.92)))
+        spec["width_pt"] = target_w
+        if bkind == "handchart" and float(spec.get("width_pt", 0)) > 0:
+            ratio = float(blk["spec"].get("height_pt", target_w * 0.66)) / max(1.0, float(blk["spec"].get("width_pt", target_w)))
+            spec["height_pt"] = max(120.0, min(560.0, round(target_w * ratio, 2)))
+        eff_ink_color = None if blk.get("explicit_color") else self.opts.get("ink_color", "ink-black")
+        eff_seed = None if blk.get("explicit_seed") else int(stable_seed(self.seed, "ff-figure", block_key) % (2**31 - 1))
+        body_font_path = getattr(self.ink, "path", None)
+        math_font_path = getattr(getattr(self.ink, "math_ink", None), "path", None)
+        if bkind == "handchart":
+            rendered = hand_chart.render_hand_chart(
+                spec, ink_color=eff_ink_color, seed=eff_seed, font_path=body_font_path, math_font_path=math_font_path,
+            )
+        else:
+            rendered = hand_chart.render_hand_table(
+                spec, ink_color=eff_ink_color, seed=eff_seed, font_path=body_font_path, math_font_path=math_font_path,
+            )
+        disp_w = min(self.usable_width, float(rendered.width_pt))
+        disp_h = disp_w * (rendered.height_px / max(1, rendered.width_px))
+        quad = np.array([[0.0, 0.0], [disp_w, 0.0], [disp_w, disp_h], [0.0, disp_h]], dtype=float)
+        box = Box(
+            disp_w,
+            disp_h,
+            disp_h,
+            [Shape([quad], image=rendered.image, preserve_color=True)],
+            [{"source": f"hand-{bkind}", "width_px": rendered.width_px, "height_px": rendered.height_px}],
+        )
+        return self._unit(box, "")
+
     def _raw_lines(self, prob: dict, p_idx: int):
         text_sz = self.layout["text_size_pt"]
         math_sz = self.layout["math_size_pt"] * self.opts["glyph_style"]["math_size_ratio"]
         for b_idx, blk in enumerate(prob["blocks"]):
             bkind = blk["kind"]
+            if bkind in ("handchart", "handtable"):
+                self._group += 1
+                u = self._figure_unit(bkind, blk, f"p{p_idx}-b{b_idx}")
+                row_id = f"p{p_idx}-b{b_idx}-r0"
+                prefix = "手绘图表" if bkind == "handchart" else "手绘实验表"
+                spec = blk["spec"]
+                title_txt = (
+                    spec.get("title")
+                    or (f"{spec.get('y_label', '')}-{spec.get('x_label', '')}" if bkind == "handchart" else " · ".join(spec.get("headers", [])[:3]))
+                )
+                label = f"{prefix}：{title_txt[:18]}" if title_txt else prefix
+                yield row_id, b_idx, 0, "figure", [u], text_sz, b_idx > 0, label
+                continue
             if bkind == "table":
                 self._group += 1
                 compiled_tbl = compile_table_layout(self, blk, f"p{p_idx}-b{b_idx}")
@@ -1029,10 +1127,10 @@ class _FreeformEngine:
             bx0, by0, bx1, by1 = _bounds(box, self.weight)
             if r_idx == 0:
                 flow_y = max(0.0, -by0) + gap_before
-            elif rkind == "display":
-                # 独立公式以上一行真实墨迹底边为基准留出对称净距，避免公式上方出现整行空洞。
+            elif rkind in ("display", "figure"):
+                # 独立公式与手绘插图以上一行真实墨迹底边为基准留出对称净距，避免上方出现整行空洞。
                 flow_y = prev_bottom + formula_top - by0 + gap_before
-            elif prev_kind == "display":
+            elif prev_kind in ("display", "figure"):
                 flow_y = prev_bottom + formula_bottom - by0 + gap_before
             else:
                 extra = para_gap if has_para_gap else 0.0
@@ -1250,7 +1348,7 @@ class _FreeformEngine:
             # 负的段前微调允许主动收紧原有墨迹间距。
             safe_top = cursor.ink_bottom + self.layout["min_ink_gap_pt"] + min(0.0, row["gap_before"])
 
-        if row["kind"] in ("display", "table"):
+        if row["kind"] in ("display", "table", "figure"):
             ink_h = by1 - by0
             span = max(1, math.ceil((ink_h + self._grid_block_padding()) / leading))
             y = baseline - box.baseline
@@ -1308,7 +1406,7 @@ class _FreeformEngine:
         bottom = self.layout["page_height_pt"] - self.layout["margin_bottom_pt"]
         _, by0, _, by1 = row["bounds"]
         ink_h = by1 - by0
-        if row["kind"] in ("display", "table"):
+        if row["kind"] in ("display", "table", "figure"):
             rows = math.floor((bottom - baseline) / leading) + 1
             limit = min(bottom - self._page_top(page_no), rows * leading - self._grid_block_padding(),
                         baseline + rows * leading - text_size * 0.88 - self._page_top(page_no))
@@ -1540,7 +1638,7 @@ class _FreeformEngine:
                         dy_delta = -row["bounds"][1] - row["y"]
                     else:
                         gap = self.layout["formula_gap_bottom_pt"] if chunk[-1]["kind"] == "table" else (
-                            self.layout["formula_gap_top_pt"] if row["kind"] == "display" else self.layout["leading_pt"]
+                            self.layout["formula_gap_top_pt"] if row["kind"] in ("display", "figure") else self.layout["leading_pt"]
                         )
                         target_y = max(chunk[-1]["y"] + gap, prev_bottom_local + self.layout["min_ink_gap_pt"] - row["bounds"][1])
                         dy_delta = target_y - row["y"]
@@ -1812,13 +1910,13 @@ class _FreeformEngine:
 
 
 def preflight_freeform(
-    markdown: str, ink: FontInk, options: dict, layout: dict | None = None, *, tweaks: dict | None = None
+    markdown: str, ink: FontInk, options: dict, layout: dict | None = None, *, tweaks: dict | None = None, data_dir=None
 ) -> dict:
     """编译 Markdown+LaTeX 并试排全篇，返回缺字、页数与每页题号分布。"""
     doc = compile_freeform_markdown(markdown)
     cfg = _normalize_layout(layout, has_header=bool(doc["header"]))
     norm_tweaks = normalize_tweaks(tweaks)
-    _, result = _FreeformEngine(doc, ink, options, cfg, tweaks=norm_tweaks).paginate_and_render(preflight_only=True)
+    _, result = _FreeformEngine(doc, ink, options, cfg, tweaks=norm_tweaks, data_dir=data_dir).paginate_and_render(preflight_only=True)
     return result["preflight"]
 
 
@@ -1838,12 +1936,13 @@ def render_freeform_pdf(
     *,
     tweaks: dict | None = None,
     allow_preview_fallback: bool = True,
+    data_dir=None,
 ) -> tuple[bytes, dict]:
     """渲染自由整页作业纯矢量 PDF 及完整预检/审计信息。"""
     doc = compile_freeform_markdown(markdown)
     cfg = _normalize_layout(layout, has_header=bool(doc["header"]))
     norm_tweaks = normalize_tweaks(tweaks)
-    pdf_bytes, result = _FreeformEngine(doc, ink, options, cfg, tweaks=norm_tweaks).paginate_and_render()
+    pdf_bytes, result = _FreeformEngine(doc, ink, options, cfg, tweaks=norm_tweaks, data_dir=data_dir).paginate_and_render()
     if not result["preflight"]["ok"] and not allow_preview_fallback:
         raise FreeformRenderError(result["preflight"])
     return pdf_bytes, result

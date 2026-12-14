@@ -465,3 +465,98 @@ td abbr { text-decoration: none; }
 @media (max-width: 460px) {
   .paper-geometry-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.freeform-snippets button.snippet-accent {
+  border-color: #93b4f6;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--ui-font);
+  font-weight: 600;
+}
+.freeform-snippets button.snippet-accent:hover {
+  background: #dbeafe;
+  border-color: var(--accent);
+}
+.dialog.wide:has(.handchart-grid),.dialog.wide:has(.glyph-patch-layout) {
+  width: min(980px, calc(100vw - 28px));
+}
+.handchart-grid {
+  display: grid;
+  grid-template-columns: minmax(280px, .92fr) minmax(0, 1.08fr);
+  gap: 18px;
+  align-items: start;
+}
+.handchart-form,.handchart-preview-pane,.glyph-patch-sidebar,.glyph-patch-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.handchart-form textarea { min-height: 112px; font-size: 12.5px; }
+.handchart-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-secondary); }
+.handchart-presets button { min-height: 26px; padding: 2px 8px; font-size: 12px; }
+.handchart-stage {
+  min-height: 280px;
+  padding: 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background-color: #faf9f5;
+  background-image: radial-gradient(#d5dde8 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+.handchart-stage img { max-width: 100%; max-height: 410px; object-fit: contain; display: block; }
+.handchart-meta { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 6px; background: var(--surface-subtle); }
+.handchart-fits { display: flex; flex-direction: column; gap: 2px; color: var(--text-primary); }
+.glyph-patch-layout {
+  display: grid;
+  grid-template-columns: minmax(250px, .42fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.glyph-step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+}
+.glyph-step-card p { font-size: 12.5px; line-height: 1.5; color: var(--text-secondary); }
+.glyph-detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.glyph-detail-head h3 { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+.glyph-chars-strip { display: flex; flex-wrap: wrap; gap: 4px; }
+.glyph-char-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  background: white;
+  font-size: 12.5px;
+  font-family: var(--code-font);
+}
+.glyph-preview-stage {
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: white;
+  padding: 10px;
+  max-height: 430px;
+  overflow: auto;
+}
+.glyph-preview-stage img { width: 100%; height: auto; display: block; }
+.nowrap-btn { white-space: nowrap; flex: none; }
+@media (max-width: 780px) {
+  .handchart-grid,.glyph-patch-layout { grid-template-columns: minmax(0, 1fr); }
+}

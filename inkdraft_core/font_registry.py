@@ -637,10 +637,14 @@ def _make_ink(body, math_path, overrides, directory, style, clipper):
 
 
 def render_font_signature(ink):
-    """标识本次渲染的正文、数学字体和每个符号归属的字源。"""
+    """标识本次渲染的正文、数学字体、符号字源及可选个人笔迹补丁。"""
     symbols = ink.math_ink.symbol_ink
-    return (ink.profile["font_sha256"], ink.math_ink.profile["font_sha256"],
+    base = (ink.profile["font_sha256"], ink.math_ink.profile["font_sha256"],
             symbols.signature if symbols else (), ink.studio_style_signature)
+    patch_id = getattr(ink, "glyph_patch_id", None)
+    if patch_id:
+        return (*base, patch_id, getattr(ink, "glyph_patch_sha256", None))
+    return base
 
 
 def load_studio_ink(body_font_id: str, math_font_id: str | None, fonts_dir: Path,

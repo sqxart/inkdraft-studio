@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeftRight, BookOpen, Check, Copy, ChevronLeft, ChevronRight, FileText, Image as ImageIcon, Move, RefreshCw, SlidersHorizontal, Sparkles, TriangleAlert } from 'lucide-react'
+import { ArrowLeftRight, BookOpen, Check, Copy, ChevronLeft, ChevronRight, FileText, Image as ImageIcon, Move, RefreshCw, SlidersHorizontal, Sparkles, TrendingUp, TriangleAlert } from 'lucide-react'
 import { api, messageOf } from '../api/client'
 import { StyleControls, type StyleProps } from './StyleControls'
 import { FreeformCanvasOverlay, type DragBehavior } from './FreeformCanvasOverlay'
 import { FreeformTweakPanel } from './FreeformTweakPanel'
+import { HandChartDialog } from './HandChartDialog'
 import { defaultItemTweak, isDefaultTweak, type CustomPaperProfile, type FreeformLayout, type FreeformRenderResult, type FreeformTweaks, type FreeformView, type HeaderPlacement, type ImagingKind, type PaperKind, type PaperRealism } from '../types/studio'
 
 import { applyPaperLayout, headerPlacementLabels, paperGeometryLabels, paperModeLabel, paperSizeModes, paperSizeTag } from '../utils/stylePresets'
@@ -77,6 +78,7 @@ export function FreeformWorkspace(p: Props) {
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [split, setSplit] = useState(50)
   const [zoom, setZoom] = useState(100)
+  const [chartDialogOpen, setChartDialogOpen] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const canvasFieldRef = useRef<HTMLDivElement>(null)
   const [canvasViewport, setCanvasViewport] = useState<{ width: number; dpr: number }>(() => ({
@@ -280,6 +282,14 @@ export function FreeformWorkspace(p: Props) {
         {SNIPPETS.map(([label, text, tip]) => (
           <button key={label} type="button" title={!p.layout.enable_marks && ['圈注','双划线','下划线'].includes(label) ? tip + '，需在右侧开启「手写重点标注」才会绘制' : tip} onClick={() => insertSnippet(text)}>{label}</button>
         ))}
+        <button
+          type="button"
+          className="snippet-accent"
+          title="打开仿手绘坐标曲线图 / 手写实验记录表生成器，支持 CSV 拟合与 300 DPI PNG 导出"
+          onClick={() => setChartDialogOpen(true)}
+        >
+          <TrendingUp size={13}/><span>手绘图表/实验表</span>
+        </button>
       </div>
       <textarea
         ref={textareaRef}
@@ -550,5 +560,15 @@ export function FreeformWorkspace(p: Props) {
         </button>
       </div>
     </aside>
+    {chartDialogOpen && (
+      <HandChartDialog
+        inkColor={p.style.options.ink_color}
+        seed={p.style.options.seed}
+        bodyFontId={p.style.body}
+        mathFontId={p.style.math}
+        onInsertMarkdown={block => insertSnippet(block)}
+        onClose={() => setChartDialogOpen(false)}
+      />
+    )}
   </div>
 }

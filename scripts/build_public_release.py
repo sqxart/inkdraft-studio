@@ -27,9 +27,10 @@ MODULES = frozenset("""
     source_audit style_loader template
 """.split())
 CORE_ONLY_MODULES = frozenset("""
-    ai_normalizer byok_client cli contracts font_onboard font_registry freeform_renderer latex_parser legacy_cli
-    math_extensions overlay packet_consumer paper_geometry paper_library paper_realism paper_scan project_store prompt_renderer rhythm_renderer sample_pack
-    schemas strikethrough table_layout workspace_store
+    ai_normalizer byok_client cli contracts font_onboard font_registry freeform_renderer glyph_patch hand_chart
+    latex_parser legacy_cli math_extensions overlay packet_consumer paper_geometry paper_library paper_realism
+    paper_scan project_store prompt_renderer rhythm_renderer sample_pack schemas strikethrough table_layout
+    workspace_store
 """.split())
 CORE_MODULES = (MODULES - {"__main__"}) | CORE_ONLY_MODULES
 BACKEND_FILES = ("__init__.py", "ai_normalizer.py", "app.py", "strikethrough.py", "font_registry.py", "freeform_renderer.py", "latex_parser.py",
@@ -45,6 +46,14 @@ MATH_SOURCES = {
     "reenie-archived": ("Reenie Beanie 历史参数", "archived"),
 }
 PACKAGING = ("start_studio.bat", "build_windows_exe.ps1", "inkdraft_studio.spec")
+GITHUB_FILES = (
+    ".github/workflows/ci.yml",
+    ".github/workflows/release.yml",
+    ".github/ISSUE_TEMPLATE/bug_report.md",
+    ".github/ISSUE_TEMPLATE/feature_request.md",
+    ".github/ISSUE_TEMPLATE/config.yml",
+)
+COMMUNITY_DOCS = ("CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md")
 TESTS = (
     "test_studio_api_and_render.py",
     "test_studio_latex_parser.py",
@@ -66,6 +75,8 @@ TESTS = (
     "test_byok_and_prompt.py",
     "test_agent_skill_a3.py",
     "test_desktop_shell.py",
+    "test_hand_chart.py",
+    "test_glyph_patch.py",
 )
 SAMPLE_PDF = "examples/sample_pendulum_lab_report.pdf"
 PRIVATE_DIR = "private_" + "tools"
@@ -444,7 +455,17 @@ def _assemble(tree: Path, require_dist: bool, screenshots: Path) -> None:
         # 公开仓库的根文档即为下次构建的来源。维护仓须使用专用公开文档。
         source = ROOT / "docs" / f"{name}_PUBLIC.md" if maintenance else ROOT / f"{name}.md"
         _copy(source, tree / f"{name}.md")
-    for name in ("LICENSE", "pyproject.toml", "requirements.txt", "fonts/README.md", "licenses/fonts/OFL.txt", "skills/inkdraft/SKILL.md", ".github/workflows/release.yml", "scripts/build_public_release.py"):
+    for name in (
+        "LICENSE",
+        "pyproject.toml",
+        "requirements.txt",
+        *COMMUNITY_DOCS,
+        "fonts/README.md",
+        "licenses/fonts/OFL.txt",
+        "skills/inkdraft/SKILL.md",
+        *GITHUB_FILES,
+        "scripts/build_public_release.py",
+    ):
         _copy(ROOT / name, tree / name)
     _write_text(tree / ".gitignore", IGNORE)
     for name in TESTS:

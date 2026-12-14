@@ -1,4 +1,4 @@
-import type { ByokConfigState, ByokProvider, ByokRunResponse, DetectRegionsResult, DocumentInfo, Doctor, ExportDpi, FontAuditReport, FontItem, FontList, FreeformLayer, FreeformNormalizeResult, FreeformPreflight, FreeformRenderRequest, FreeformRenderResult, Health, InkDraftProjectFile, Kind, LatexResult, Preflight, Project, ProjectAsset, ProjectSummary, PromptEnvelopeResponse, PromptTaskKind, RenderRequest, RenderResult, SavedStylePreset, Template, TemplateCheck, TemplateExport } from '../types/studio'
+import type { ByokConfigState, ByokProvider, ByokRunResponse, DetectRegionsResult, DocumentInfo, Doctor, ExportDpi, FontAuditReport, FontItem, FontList, FreeformLayer, FreeformNormalizeResult, FreeformPreflight, FreeformRenderRequest, FreeformRenderResult, GlyphPatchSummary, GlyphPatchTemplateSpec, HandChartPreviewJson, HandChartPreviewRequest, Health, InkDraftProjectFile, Kind, LatexResult, Preflight, Project, ProjectAsset, ProjectSummary, PromptEnvelopeResponse, PromptTaskKind, RenderRequest, RenderResult, SavedStylePreset, Template, TemplateCheck, TemplateExport } from '../types/studio'
 
 import type { CustomPaperProfile, PaperGeometryMode, PaperPageMode, PaperPoolOrder, PaperRecommendedLayout, PaperScanReport, PaperSizeMode, Point2D, SlotName } from '../types/studio'
 
@@ -149,6 +149,24 @@ export const api = {
     json<{deleted: boolean; provider: ByokProvider}>('/ai/byok/key?provider=' + id(provider), {method: 'DELETE'}),
   runByok: (task_kind: PromptTaskKind, source_text: string, overflow_summary?: string, max_chars?: number, auto_convert_plain_math = true) =>
     json<ByokRunResponse>('/ai/byok/run', body({task_kind, source_text, overflow_summary, max_chars, auto_convert_plain_math})),
+  previewHandChartJson: (payload: HandChartPreviewRequest) =>
+    json<HandChartPreviewJson>('/handchart/preview', body({ ...payload, response_format: 'json' })),
+  downloadHandChartPng: async (payload: HandChartPreviewRequest) =>
+    (await request('/handchart/preview', body({ ...payload, response_format: 'png' }))).blob(),
+  listGlyphPatches: () => json<{ patches: GlyphPatchSummary[] }>('/glyph-patches'),
+  glyphPatchTemplateSpec: () => json<GlyphPatchTemplateSpec>('/glyph-patches/template-spec'),
+  downloadGlyphPatchTemplate: async () => (await request('/glyph-patches/template.pdf')).blob(),
+  importGlyphPatch: async (file: File, name: string, bleach_strength = 0.72) =>
+    json<{ patch: GlyphPatchSummary }>('/glyph-patches/import', body({
+      filename: file.name,
+      content_base64: await fileToBase64(file),
+      name: name.trim() || '我的个人笔迹',
+      bleach_strength,
+    })),
+  glyphPatchPreviewUrl: (patchId: string, sha?: string) =>
+    `/api/glyph-patches/${id(patchId)}/preview.png${sha ? '?v=' + id(sha.slice(0, 12)) : ''}`,
+  deleteGlyphPatch: (patchId: string) =>
+    json<{ deleted: boolean; patch_id: string }>('/glyph-patches/' + id(patchId), { method: 'DELETE' }),
 }
 function blobToBase64(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {

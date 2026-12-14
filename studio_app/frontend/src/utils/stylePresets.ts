@@ -93,12 +93,14 @@ function cleanOptions(raw: Record<string, unknown>): Options {
     if (typeof value === 'number' && Number.isFinite(value)) glyph_style[key] = clamp(value, min, max, min)
   }
   const style = s.style === 'diagonal' ? 'single_slash' : s.style
+  const patchId = typeof raw.glyph_patch_id === 'string' && raw.glyph_patch_id.trim() ? raw.glyph_patch_id.trim() : undefined
   return {
     preset: raw.preset === 'print' ? 'print' : defaults.preset,
     ink_color: raw.ink_color === 'ink-blue-black' || raw.ink_color === 'ink-navy' ? raw.ink_color : defaults.ink_color,
     seed: typeof raw.seed === 'number' && Number.isSafeInteger(raw.seed) ? raw.seed : defaults.seed,
     naturalness: clamp(raw.naturalness, 0, 2, defaults.naturalness),
     rhythm, glyph_style,
+    ...(patchId ? { glyph_patch_id: patchId } : {}),
     strikethrough: {
       enabled: typeof s.enabled === 'boolean' ? s.enabled : defaults.strikethrough.enabled,
       rate: clamp(s.rate, 0, .25, defaults.strikethrough.rate),

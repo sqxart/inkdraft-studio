@@ -12,7 +12,8 @@ import { TemplateImportDialog } from './components/TemplateImportDialog'
 import { FreeformWorkspace } from './components/FreeformWorkspace'
 import { ProjectManagerDialog } from './components/ProjectManagerDialog'
 import { PaperManagerDialog } from './components/PaperManagerDialog'
-import type { CustomPaperProfile } from './types/studio'
+import { GlyphPatchDialog } from './components/GlyphPatchDialog'
+import type { CustomPaperProfile, GlyphPatchSummary } from './types/studio'
 import { AiAssistantDialog } from './components/AiAssistantDialog'
 import { Dialog } from './components/Dialog'
 import { useUndoHistory } from './hooks/useUndoHistory'
@@ -57,6 +58,15 @@ export default function App() {
   const [papers,setPapers]=useState<CustomPaperProfile[]>([])
   const [papersReady,setPapersReady]=useState(false)
   const paperRequest=useRef(0)
+  const [glyphPatches,setGlyphPatches]=useState<GlyphPatchSummary[]>([])
+  const [glyphPatchesReady,setGlyphPatchesReady]=useState(false)
+  const glyphPatchRequest=useRef(0)
+  const refreshGlyphPatches=useCallback(async()=>{
+    const version=++glyphPatchRequest.current
+    const {patches:rows}=await api.listGlyphPatches()
+    if(version===glyphPatchRequest.current){setGlyphPatches(rows);setGlyphPatchesReady(true)}
+    return rows
+  },[])
   const refreshPapers=useCallback(async()=>{
     const version=++paperRequest.current
     const {papers:rows}=await api.listPapers()
@@ -66,6 +76,18 @@ export default function App() {
   const selectedPaper=useMemo(()=>freeformRealism.paper==='custom'
     ? papers.find(row=>row.paper_id===freeformRealism.custom_paper_id) : undefined,[papers,freeformRealism])
   useEffect(()=>{void refreshPapers().catch(e=>announce(messageOf(e)))},[refreshPapers])
+  useEffect(()=>{void refreshGlyphPatches().catch(e=>announce(messageOf(e)))},[refreshGlyphPatches])
+  useEffect(()=>{
+    if(glyphPatchesReady && options.glyph_patch_id && !glyphPatches.some(row=>row.patch_id===options.glyph_patch_id)){
+      setOptions(current=>{
+        if(!current.glyph_patch_id) return current
+        const next={...current}
+        delete next.glyph_patch_id
+        return next
+      })
+      announce('所选个人笔迹补丁已不存在，已回退为默认字体。')
+    }
+  },[glyphPatchesReady,glyphPatches,options.glyph_patch_id])
   useEffect(()=>{
     if(papersReady && freeformRealism.paper==='custom' && !selectedPaper){
       setFreeformRealism(defaultPaperRealism)
@@ -85,7 +107,7 @@ export default function App() {
   const freeformRunning=useRef(false), pendingFreeform=useRef<(()=>Promise<void>)|null>(null)
   const [page,setPage]=useState(1), [selected,setSelected]=useState<string|null>(null), [tool,setTool]=useState<Tool>('select')
   const [view,setView]=useState<View>('design'), [tab,setTab]=useState<'content'|'style'>('content')
-  const [mobile,setMobile]=useState('canvas'), [modal,setModal]=useState<'fonts'|'import'|'projects'|'ai'|'papers'|null>(null)
+  const [mobile,setMobile]=useState('canvas'), [modal,setModal]=useState<'fonts'|'import'|'projects'|'ai'|'papers'|'glyphPatches'|null>(null)
   const [notice,announce]=useState(''), [busy,setBusy]=useState(''), [invalid,setInvalid]=useState(false)
   const [checked,setChecked]=useState<Snapshot<Preflight>|null>(null), [rendered,setRendered]=useState<Snapshot<RenderResult>|null>(null)
   const [draft,setDraft]=useState<
@@ -727,7 +749,8 @@ export default function App() {
   const changeFreeformRealism=(next:PaperRealism)=>{markEdited();setFreeformRealism(next)}
   const styleProps={mode,options,setOptions:(next:Options)=>{markEdited();setOptions(next)},exportDpi,setExportDpi,fonts,body,math,
     setBody:(id:string)=>{markEdited();setBody(id)},setMath:(id:string)=>{markEdited();chooseMath(id)},
-    manage,templateRealism:mode==='template'?templateRealism:undefined,
+    manage,glyphPatches,onOpenGlyphPatches:()=>setModal('glyphPatches'),
+    templateRealism:mode==='template'?templateRealism:undefined,
     setTemplateRealism:(next:PaperRealism)=>{markEdited();setTemplateRealism(next)},
     freeformLayout:mode==='freeform'?freeformLayout:undefined,setFreeformLayout:changeFreeformLayout,
     freeformRealism:mode==='freeform'?freeformRealism:undefined,setFreeformRealism:changeFreeformRealism}
@@ -807,6 +830,22 @@ export default function App() {
       }}/>}
     {modal==='fonts' && <FontManagerDialog fonts={fonts} refresh={refreshFonts} action={fontAction} busy={fontBusy}
       feedback={fontFeedback} setFeedback={setFontFeedback} close={()=>setModal(null)}/>}
+    {modal==='glyphPatches' && <GlyphPatchDialog
+      patches={glyphPatches}
+      activePatchId={options.glyph_patch_id}
+      refreshPatches={refreshGlyphPatches}
+      onSelectActive={patchId=>{
+        markEdited()
+        setOptions(current=>{
+          const next={...current}
+          if(patchId) next.glyph_patch_id=patchId
+          else delete next.glyph_patch_id
+          return next
+        })
+        announce(patchId ? '已启用个人笔迹补丁' : '已停用个人笔迹补丁')
+      }}
+      onClose={()=>setModal(null)}
+    />}
     {modal==='import' && project && <TemplateImportDialog project={project} close={()=>setModal(null)} apply={({template,contents})=>{
       change({...project,template,contents:Object.fromEntries(template.regions.map(r=>[r.id,contents && Object.hasOwn(contents,r.id)?contents[r.id]:Object.hasOwn(project.contents,r.id)?project.contents[r.id]:'']))}, {immediate:true})
       setTemplateRevision(v=>v+1)

@@ -31,7 +31,7 @@ ENGINE = set("""
 """.split())
 CORE_MODULES = set("""
     __init__ ai_normalizer byok_client cli contracts coverage engine font_onboard font_registry freeform_renderer glyph_edits
-    large_operators latex_parser legacy_cli math_extensions math_nodes math_optics math_punctuation math_strokes
+    glyph_patch hand_chart large_operators latex_parser legacy_cli math_extensions math_nodes math_optics math_punctuation math_strokes
     math_weight matrix_layout matrix_rhythm native_absolute native_hat native_root overlay packet_consumer
     paper_geometry paper_library paper_realism paper_scan pen_bracket pen_effects project_store prompt_renderer region_layout rhythm_renderer sample_pack schemas
     semantic_spacing source_audit strikethrough style_loader table_layout template workspace_store
@@ -225,6 +225,7 @@ import pymupdf, reportlab
 from fontTools.ttLib import TTFont
 from scripts.build_public_release import validate_frontend_dist
 for name in ("inkdraft_core.engine", "inkdraft_core.cli", "inkdraft_core.packet_consumer",
+             "inkdraft_core.hand_chart", "inkdraft_core.glyph_patch",
              "handwritten_lab.engine", "handwritten_lab.math_optics", "handwritten_lab.math_nodes",
              "studio_app.backend.ai_normalizer", "studio_app.backend.strikethrough",
              "studio_app.backend.freeform_renderer", "studio_app.backend.paper_realism",
@@ -505,8 +506,11 @@ def test_rebuild_from_public_checkout(public, workspace, monkeypatch):
 def test_public_packaging_and_docs(public):
     ignore = (public / ".gitignore").read_text(encoding="utf-8").splitlines()
     assert [line for line in ignore if "fonts/" in line] == ["fonts/*", "!fonts/README.md"]
-    for name in ("release.yml", *release.PACKAGING):
-        rel = Path(".github/workflows" if name == "release.yml" else "studio_app/packaging") / name
+    for rel_str in (*release.GITHUB_FILES, *release.COMMUNITY_DOCS):
+        rel = Path(rel_str)
+        assert (ROOT / rel).is_file() and (public / rel).read_bytes() == (ROOT / rel).read_bytes()
+    for name in release.PACKAGING:
+        rel = Path("studio_app/packaging") / name
         assert (ROOT / rel).is_file() and (public / rel).read_bytes() == (ROOT / rel).read_bytes()
     for name in ("README", "THIRD_PARTY_NOTICES"):
         original = ROOT / "docs" / f"{name}_PUBLIC.md"
@@ -547,7 +551,16 @@ def test_repo_agpl_license_and_privacy_baseline():
             rel = path.relative_to(ROOT).as_posix()
             release._check_entry(path, path.relative_to(ROOT), terms)
             release._check_contents(path, rel, path.read_bytes(), terms)
-    for rel_file in ("LICENSE", "pyproject.toml", "requirements.txt", "README.md", "THIRD_PARTY_NOTICES.md", "fonts/README.md"):
+    for rel_file in (
+        "LICENSE",
+        "pyproject.toml",
+        "requirements.txt",
+        "README.md",
+        "THIRD_PARTY_NOTICES.md",
+        "fonts/README.md",
+        *release.COMMUNITY_DOCS,
+        *release.GITHUB_FILES,
+    ):
         path = ROOT / rel_file
         release._check_contents(path, rel_file, path.read_bytes(), terms)
 

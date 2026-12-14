@@ -64,6 +64,7 @@ class Shape:
     image: object = None
     outline_width: float = 0
     ink_delta: float = 0
+    preserve_color: bool = False
 
 
 @dataclass
@@ -76,7 +77,7 @@ class Box:
 
     def shifted(self, dx, dy):
         return Box(self.width, self.height, self.baseline,
-                   [Shape([p + [dx, dy] for p in s.contours], s.stroke, s.image, s.outline_width, s.ink_delta) for s in self.shapes],
+                   [Shape([p + [dx, dy] for p in s.contours], s.stroke, s.image, s.outline_width, s.ink_delta, s.preserve_color) for s in self.shapes],
                    [dict(r, x=r.get('x', 0)+dx, y=r.get('y', 0)+dy) for r in self.records])
 
 
@@ -638,11 +639,34 @@ def draw_box(canvas, box, x, top, page_height, color=(.10, .11, .12), weight=1):
         if shape.image is not None:
             from PIL import Image
             from reportlab.lib.utils import ImageReader
+            source = shape.image.convert('RGBA')
+            if shape.preserve_color:
+                stamp = source
+            else:
+                stamp = Image.new('RGBA', source.size, tuple(round(v*255) for v in active_color)+(255,))
+                stamp.putalpha(source.getchannel('A'))
+            # 若轮廓为顺时针四角点 [tl, tr, br, bl]，按边向量精确还原旋转角与尺寸。
+            if len(shape.contours) == 1 and len(shape.contours[0]) == 4:
+                tl, tr, _, bl = shape.contours[0]
+                vx = tr - tl
+                vy = bl - tl
+                w_pt = float(np.hypot(vx[0], vx[1]))
+                h_pt = float(np.hypot(vy[0], vy[1]))
+                angle_rad = math.atan2(float(vx[1]), float(vx[0]))
+                if w_pt > 1e-6 and h_pt > 1e-6:
+                    bx = x + float(bl[0])
+                    by = page_height - top - float(bl[1])
+                    if abs(angle_rad) > 1e-5:
+                        canvas.saveState()
+                        canvas.translate(bx, by)
+                        canvas.rotate(-math.degrees(angle_rad))
+                        canvas.drawImage(ImageReader(stamp), 0.0, 0.0, width=w_pt, height=h_pt, mask='auto')
+                        canvas.restoreState()
+                    else:
+                        canvas.drawImage(ImageReader(stamp), bx, by, width=w_pt, height=h_pt, mask='auto')
+                    continue
             points = np.concatenate(shape.contours)
             lo, hi = points.min(0), points.max(0)
-            source = shape.image.convert('RGBA')
-            stamp = Image.new('RGBA', source.size, tuple(round(v*255) for v in active_color)+(255,))
-            stamp.putalpha(source.getchannel('A'))
             canvas.drawImage(ImageReader(stamp), x+lo[0], page_height-top-hi[1],
                              width=hi[0]-lo[0], height=hi[1]-lo[1], mask='auto')
             continue

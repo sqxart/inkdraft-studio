@@ -106,7 +106,7 @@ export type FreeformTweaks = Record<string, FreeformItemTweak>
 export interface FreeformAuditItem {
   id: string
   page: number
-  kind: 'header' | 'heading' | 'text' | 'final' | 'display' | 'table'
+  kind: 'header' | 'heading' | 'text' | 'final' | 'display' | 'table' | 'figure'
   problem_index: number
   block_index: number
   row_index: number
@@ -308,6 +308,7 @@ export interface Options {
   naturalness: number
   rhythm: Rhythm
   strikethrough: { enabled: boolean; rate: number; max_per_region: number; style: StrikethroughStyle }
+  glyph_patch_id?: string | null
 }
 export interface RenderRequest {
   doc_id: string; template: Template; contents: Project['contents']; body_font_id: string
@@ -427,6 +428,64 @@ export interface ByokRunResponse {
   prompt_markdown: string
   raw_reply: string
   parsed: FreeformNormalizeResult
+}
+
+export interface HandChartFitInfo {
+  series: string
+  mode: string
+  coeffs: number[]
+  r2: number
+  equation: string
+}
+
+export interface HandChartPreviewRequest {
+  kind: 'chart' | 'table'
+  spec?: Record<string, unknown>
+  source?: string
+  ink_color?: 'ink-black' | 'ink-blue-black' | 'ink-navy'
+  body_font_id?: string
+  math_font_id?: string
+  dpi?: number
+  seed?: number
+  response_format?: 'png' | 'json'
+}
+
+export interface HandChartPreviewJson {
+  kind: 'chart' | 'table'
+  width_px: number
+  height_px: number
+  width_pt: number
+  height_pt: number
+  dpi: number
+  fits: HandChartFitInfo[]
+  markdown_block: string
+  image_base64: string
+}
+
+export interface GlyphPatchSummary {
+  patch_id: string
+  name: string
+  created_at: string
+  updated_at: string
+  content_sha256: string
+  alignment_mode: string
+  glyph_count: number
+  char_count: number
+  signature_count: number
+  chars_list: string[]
+  has_signatures: boolean
+  signatures_keys: string[]
+}
+
+export interface GlyphPatchTemplateSpec {
+  page_size: string
+  digit_chars: string[]
+  digit_variants: number
+  symbol_chars: string[]
+  symbol_variants: number
+  extra_symbol_chars: string[]
+  signature_slots: { key: string; label: string }[]
+  total_slots: number
 }
 
 interface NativeFileResult { cancelled?: boolean; error?: string }

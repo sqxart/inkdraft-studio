@@ -2,9 +2,7 @@ name: InkDraft Studio release
 
 on:
   workflow_dispatch:
-  pull_request:
   push:
-    branches: [main]
     tags: ['v*']
 
 permissions:
@@ -47,13 +45,21 @@ jobs:
           tests/test_packet_structured.py
           tests/test_public_release_audit.py
           tests/test_contracts.py
+          tests/test_cli.py
+          tests/test_agent_skill_a3.py
+          tests/test_default_font_selection.py
+          tests/test_golden_regression.py
           tests/test_paper_geometry.py
           tests/test_paper_library.py
           tests/test_paper_scan.py
           tests/test_paper_api.py
+          tests/test_custom_paper_render.py
+          tests/test_line_snap_layout.py
           tests/test_project_store.py
           tests/test_byok_and_prompt.py
           tests/test_desktop_shell.py
+          tests/test_hand_chart.py
+          tests/test_glyph_patch.py
       - name: Export audited sources
         run: python scripts/build_public_release.py --output public_release/inkdraft-studio --require-frontend-dist --overwrite
       - uses: actions/upload-artifact@v4

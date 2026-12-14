@@ -346,6 +346,7 @@ def _render_freeform_bytes(
         opts,
         layout,
         allow_preview_fallback=allow_draft,
+        data_dir=data_dir,
     )
     if realism["paper"] != "none" or realism["imaging"] != "none":
         eff_layout = result["audit"].get("layout", layout)
@@ -519,6 +520,7 @@ def render_assignment_packet(
                     ink,
                     opts,
                     allow_preview_fallback=allow_draft,
+                    data_dir=data_dir,
                 )
                 if paper != "none" or imaging != "none":
                     pdf_bytes = paper_realism.apply_template_realism_pdf(
@@ -744,6 +746,7 @@ def render_direct_input(
             ink,
             opts,
             allow_preview_fallback=allow_draft,
+            data_dir=data_dir,
         )
         if paper != "none" or imaging != "none":
             pdf_bytes = paper_realism.apply_template_realism_pdf(

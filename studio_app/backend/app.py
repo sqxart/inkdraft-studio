@@ -33,8 +33,8 @@ from starlette.routing import get_route_path
 from ..launcher import resolve_runtime_paths
 from inkdraft_core import __version__
 from inkdraft_core import (
-    byok_client, font_onboard, font_registry, freeform_renderer, overlay, paper_library, paper_realism,
-    project_store, rhythm_renderer,
+    byok_client, font_onboard, font_registry, freeform_renderer, glyph_patch, hand_chart, overlay,
+    paper_library, paper_realism, project_store, rhythm_renderer,
 )
 from inkdraft_core.ai_normalizer import AI_PROMPT_TEMPLATE, normalize_ai_markdown
 from inkdraft_core.latex_parser import LatexParseError, compile_region_content, validate_latex_snippet
@@ -53,6 +53,7 @@ from inkdraft_core.schemas import (
     FreeformExportRequest,
     FreeformNormalizeRequest,
     FreeformRenderRequest,
+    HandChartPreviewRequest,
     LatexValidateRequest,
     PresetId,
     PromptEnvelopeBuildRequest,
@@ -69,12 +70,16 @@ _NAME = "InkDraft Studio"
 PaperSnapshot = tuple[paper_library.PaperProfile, dict[str, bytes]]
 _LOG = logging.getLogger(__name__)
 _MAX_JSON_BYTES = 2 * 1024 * 1024
+_MAX_GLYPH_PATCH_JSON_BYTES = 48 * 1024 * 1024
 _MAX_PAPER_JSON_BYTES = 96 * 1024 * 1024
 _MAX_PAPER_IMPORT_JSON_BYTES = 164 * 1024 * 1024
 _PORT = r"(?::(?P<port>[0-9]{1,5}))?"
 _LOCAL_HOST = re.compile(r"(?:127\.0\.0\.1|localhost|\[::1\]|testserver)" + _PORT, re.ASCII | re.I)
 _LOCAL_ORIGIN_PORTS = {5173, *range(8775, 8810)}
-_UPLOAD_PATHS = {"/api/documents/upload", "/api/fonts/upload", "/api/fonts/audit", "/api/papers", "/api/papers/import"}
+_UPLOAD_PATHS = {
+    "/api/documents/upload", "/api/fonts/upload", "/api/fonts/audit",
+    "/api/papers", "/api/papers/import", "/api/glyph-patches/import",
+}
 _UPLOAD_DOC = {
     "requestBody": {"required": True, "content": {
         "application/json": {"schema": Base64UploadRequest.model_json_schema()},
@@ -149,8 +154,17 @@ class _PaperRectifyRequest(_PaperSlotRequest):
     auto_apply_layout: StrictBool = True
 
 
+class _GlyphPatchImportRequest(Base64UploadRequest):
+    """校验个人笔迹采集纸的 Base64 导入请求。"""
+
+    name: str = Field(default="我的个人笔迹", max_length=80)
+    bleach_strength: float = Field(default=0.72, ge=0.0, le=1.0)
+
+
 def _paper_json_limit(method: str, path: str) -> int | None:
-    """仅为创建、更新和导入纸张的 JSON 请求选择专用限额。"""
+    """仅为创建、更新、导入纸张及笔迹采集纸的 JSON 请求选择专用限额。"""
+    if method == "POST" and path == "/api/glyph-patches/import":
+        return _MAX_GLYPH_PATCH_JSON_BYTES
     if method == "POST" and path == "/api/papers/import":
         return _MAX_PAPER_IMPORT_JSON_BYTES
     if method == "POST" and path == "/api/papers":
@@ -601,19 +615,34 @@ def create_app(
     def validate_latex(req: LatexValidateRequest):
         return validate_latex_snippet(req.raw_text, req.region_kind)
 
+    def _attach_glyph_patch(ink, options: dict, layout: dict | None = None):
+        """按需将个人笔迹补丁附加到本次渲染字源副本，缺失补丁时返回明确 404。"""
+        patch_id = options.get("glyph_patch_id") or (layout.get("glyph_patch_id") if isinstance(layout, dict) else None)
+        if not patch_id:
+            return ink
+        try:
+            return glyph_patch.attach_glyph_patch(ink, patch_id, data_dir=resolved_data_dir)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, f"个人笔迹补丁不存在：{patch_id}") from exc
+
     @app.post("/api/preflight")
     def preflight(req: RenderRequest):
         doc = store.get_doc(req.doc_id)
+        options = req.options.model_dump()
         ink = font_registry.load_studio_ink(req.body_font_id, req.math_font_id, fonts,
                                             glyph_style=req.options.glyph_style.model_dump())
-        return rhythm_renderer.preflight_document(doc.pdf_bytes, req.template, req.contents, ink, req.options.model_dump())
+        ink = _attach_glyph_patch(ink, options)
+        return rhythm_renderer.preflight_document(
+            doc.pdf_bytes, req.template, req.contents, ink, options, data_dir=resolved_data_dir,
+        )
 
     def render(req: RenderRequest) -> StoredRender:
         """执行模板填充渲染及纸墨仿真，并按请求指纹缓存结果。"""
         doc = store.get_doc(req.doc_id)
+        options = req.options.model_dump()
         ink = font_registry.load_studio_ink(req.body_font_id, req.math_font_id, fonts,
                                             glyph_style=req.options.glyph_style.model_dump())
-        options = req.options.model_dump()
+        ink = _attach_glyph_patch(ink, options)
         realism = req.realism.model_dump()
         payload = (doc.doc_id, req.template, req.contents, options, realism, req.allow_draft, req.dpi,
                    font_registry.render_font_signature(ink))
@@ -626,7 +655,8 @@ def create_app(
         def build():
             """生成自由整页 PDF 及审计数表供缓存存储。"""
             pdf, audit = rhythm_renderer.render_document_pdf(
-                doc.pdf_bytes, req.template, req.contents, ink, options, allow_preview_fallback=req.allow_draft,
+                doc.pdf_bytes, req.template, req.contents, ink, options,
+                allow_preview_fallback=req.allow_draft, data_dir=resolved_data_dir,
             )
             if realism["paper"] != "none" or realism["imaging"] != "none":
                 pdf = paper_realism.apply_template_realism_pdf(
@@ -911,11 +941,13 @@ def create_app(
         """按所选自定义纸张物理尺寸执行自由整页预检。"""
         profile = _resolve_custom_paper_for_request(req.realism.model_dump())
         layout = _custom_paper_layout(req.layout.model_dump(), profile, seed=req.options.seed)
+        options = req.options.model_dump()
         ink = font_registry.load_studio_ink(req.body_font_id, req.math_font_id, fonts,
                                             glyph_style=req.options.glyph_style.model_dump())
+        ink = _attach_glyph_patch(ink, options, layout)
         tweaks = freeform_renderer.normalize_tweaks({k: v.model_dump() for k, v in req.tweaks.items()})
         return freeform_renderer.preflight_freeform(
-            req.markdown, ink, req.options.model_dump(), layout, tweaks=tweaks
+            req.markdown, ink, options, layout, tweaks=tweaks, data_dir=resolved_data_dir,
         )
 
     def render_freeform(req: FreeformRenderRequest) -> tuple[StoredRender, PaperSnapshot | None]:
@@ -939,9 +971,10 @@ def create_app(
         paper_version = (profile.updated_at, fingerprint) if profile is not None else None
         # 纸张更新时间精确到秒，单独纳入名称可避免同一秒改名后沿用旧审计。
         paper_name = profile.name if profile is not None else None
+        options = req.options.model_dump()
         ink = font_registry.load_studio_ink(req.body_font_id, req.math_font_id, fonts,
                                             glyph_style=req.options.glyph_style.model_dump())
-        options = req.options.model_dump()
+        ink = _attach_glyph_patch(ink, options, layout)
         tweaks = freeform_renderer.normalize_tweaks({k: v.model_dump() for k, v in req.tweaks.items()})
         payload = (
             "freeform",
@@ -964,7 +997,8 @@ def create_app(
         def build():
             """生成自由整页 PDF 及审计数表供缓存存储。"""
             pdf, result = freeform_renderer.render_freeform_pdf(
-                req.markdown, ink, options, layout, tweaks=tweaks, allow_preview_fallback=req.allow_draft
+                req.markdown, ink, options, layout, tweaks=tweaks,
+                allow_preview_fallback=req.allow_draft, data_dir=resolved_data_dir,
             )
             report = result["preflight"]
             audit = dict(result["audit"], realism=realism, seed=options["seed"])
@@ -1279,6 +1313,150 @@ def create_app(
     def remove_saved_project(project_id: str):
         deleted = project_store.delete_project(project_id, resolved_data_dir)
         return {"deleted": deleted, "project_id": project_id}
+
+    # --- 手绘实验图表 / 记录表预览与导出路由 ---
+
+    def _resolve_optional_font_path(font_id: str | None) -> Path | None:
+        if not font_id:
+            return None
+        try:
+            return font_registry._by_id(font_id, fonts)[0]
+        except (FileNotFoundError, ValueError):
+            return None
+
+    @app.post("/api/handchart/preview")
+    def preview_hand_chart(req: HandChartPreviewRequest):
+        """渲染手绘坐标曲线图或手写实验记录表，支持返回 300 DPI 透明 PNG 或含代码块的 JSON。"""
+        raw_input = req.spec if req.spec is not None else req.source
+        if raw_input is None:
+            raise ValueError("请提供 spec 配置对象或 source 文本数据")
+        body_path = _resolve_optional_font_path(req.body_font_id)
+        math_path = _resolve_optional_font_path(req.math_font_id)
+        if body_path is None:
+            installed = font_registry.list_installed_fonts(fonts)
+            preferred = next((f for f in installed if f.get("recommended_for_body")), installed[0] if installed else None)
+            if preferred:
+                body_path = _resolve_optional_font_path(preferred["id"])
+        if req.kind == "table":
+            result = hand_chart.render_hand_table(
+                raw_input, dpi=req.dpi, ink_color=req.ink_color, seed=req.seed,
+                font_path=body_path, math_font_path=math_path,
+            )
+            markdown_block = hand_chart.format_hand_table_markdown(result.spec)
+            filename = "inkdraft-handtable.png"
+        else:
+            result = hand_chart.render_hand_chart(
+                raw_input, dpi=req.dpi, ink_color=req.ink_color, seed=req.seed,
+                font_path=body_path, math_font_path=math_path,
+            )
+            markdown_block = hand_chart.format_hand_chart_markdown(result.spec)
+            filename = "inkdraft-handchart.png"
+
+        if req.response_format == "json":
+            return {
+                "kind": req.kind,
+                "width_px": result.width_px,
+                "height_px": result.height_px,
+                "width_pt": result.width_pt,
+                "height_pt": result.height_pt,
+                "dpi": result.dpi,
+                "fits": result.fits,
+                "markdown_block": markdown_block,
+                "image_base64": base64.b64encode(result.png_bytes).decode("ascii"),
+            }
+        return Response(
+            result.png_bytes,
+            media_type="image/png",
+            headers={
+                "Content-Disposition": f'inline; filename="{filename}"',
+                "X-Chart-Width-Pt": f"{result.width_pt:.2f}",
+                "X-Chart-Height-Pt": f"{result.height_pt:.2f}",
+            },
+        )
+
+    # --- 轻量“个人笔迹补丁”采集、切字入库与管理路由 ---
+
+    @app.get("/api/glyph-patches")
+    def list_user_glyph_patches():
+        """列出当前用户数据目录中已入库的个人笔迹补丁。"""
+        return {"patches": glyph_patch.list_glyph_patches(resolved_data_dir)}
+
+    @app.get("/api/glyph-patches/template-spec")
+    def glyph_patch_template_spec():
+        """返回 A4 采集纸的字符集与方格规范摘要。"""
+        return glyph_patch.get_template_spec_summary()
+
+    @app.get("/api/glyph-patches/template.pdf", response_class=Response)
+    def download_glyph_patch_template():
+        """生成并下载可打印的 A4 个人笔迹采集纸 PDF。"""
+        pdf_bytes = glyph_patch.generate_collection_template_pdf()
+        return Response(
+            pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": 'attachment; filename="inkdraft-glyph-template.pdf"'},
+        )
+
+    @app.post("/api/glyph-patches/import", openapi_extra=_UPLOAD_DOC)
+    async def import_user_glyph_patch(
+        request: Request,
+        name: str = "我的个人笔迹",
+        filename: str | None = None,
+        x_filename: str | None = Header(default=None),
+        bleach_strength: float = Query(0.72, ge=0.0, le=1.0),
+    ):
+        """接收采集纸实拍或扫描图，自动定位四角纠偏、切字去噪并落盘入库。"""
+        media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+        if media_type == "application/octet-stream":
+            fname, data = await _read_upload(
+                request, filename, x_filename or "sheet.png", glyph_patch._MAX_IMPORT_BYTES, "笔迹采集纸图像",
+            )
+            eff_name = name
+            eff_bleach = bleach_strength
+        else:
+            body = await _read_limited_body(
+                request,
+                _MAX_GLYPH_PATCH_JSON_BYTES,
+                HTTPException(413, "采集纸 Base64 请求体不得超过 48 MiB"),
+            )
+            upload = _GlyphPatchImportRequest.model_validate_json(body)
+            fname, data = _decode_base64_upload(upload, glyph_patch._MAX_IMPORT_BYTES, "笔迹采集纸图像")
+            eff_name = upload.name
+            eff_bleach = upload.bleach_strength
+        summary = await run_in_threadpool(
+            glyph_patch.import_glyph_patch_from_bytes,
+            data,
+            name=eff_name,
+            filename=fname,
+            data_dir=resolved_data_dir,
+            bleach_strength=eff_bleach,
+        )
+        return {"patch": summary}
+
+    @app.get("/api/glyph-patches/{patch_id}")
+    def get_user_glyph_patch(patch_id: str):
+        """查询单个个人笔迹补丁的详细清单与已识别字符列表。"""
+        try:
+            detail = glyph_patch.get_glyph_patch(patch_id, resolved_data_dir)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, f"个人笔迹补丁不存在：{patch_id}") from exc
+        return {"patch": detail}
+
+    @app.get("/api/glyph-patches/{patch_id}/preview.png", response_class=Response)
+    def preview_user_glyph_patch(patch_id: str):
+        """返回指定个人笔迹补丁已切分字形的网格总览 PNG 预览。"""
+        try:
+            png = glyph_patch.render_patch_preview_png(patch_id, resolved_data_dir)
+        except FileNotFoundError as exc:
+            raise HTTPException(404, f"个人笔迹补丁不存在：{patch_id}") from exc
+        return Response(png, media_type="image/png")
+
+    @app.delete("/api/glyph-patches/{patch_id}")
+    def remove_user_glyph_patch(patch_id: str):
+        """删除指定个人笔迹补丁包。"""
+        glyph_patch.validate_patch_id(patch_id)
+        if not glyph_patch.delete_glyph_patch(patch_id, resolved_data_dir):
+            raise HTTPException(404, f"个人笔迹补丁不存在：{patch_id}")
+        return {"deleted": True, "patch_id": patch_id}
 
     # --- 双轨 AI：PromptEnvelope 复制流 + 可选 BYOK（Key 仅存系统 keyring）---
 

@@ -76,6 +76,15 @@ class RenderOptions(BaseModel):
     naturalness: float = Field(default=1.0, ge=0, le=2.0, strict=True)
     rhythm: RhythmOptions = Field(default_factory=RhythmOptions)
     strikethrough: StrikethroughOptions = Field(default_factory=StrikethroughOptions)
+    glyph_patch_id: str | None = Field(default=None, max_length=64)
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        """未启用个人笔迹补丁时省略空字段，保持旧版 JSON 与缓存键兼容。"""
+        data = handler(self)
+        if isinstance(data, dict) and data.get("glyph_patch_id") is None:
+            data.pop("glyph_patch_id", None)
+        return data
 
 
 PresetId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
@@ -191,6 +200,15 @@ class FreeformLayoutOptions(BaseModel):
     snap_to_lines: bool = Field(default=False, strict=True)
     baseline_offset_pt: float = Field(default=0.0, ge=-12.0, le=12.0, strict=True)
     header_placement: Literal["above", "first_line", "hide"] = "above"
+    glyph_patch_id: str | None = Field(default=None, max_length=64)
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        """未启用个人笔迹补丁时省略空字段，保持旧版版式 JSON 一致。"""
+        data = handler(self)
+        if isinstance(data, dict) and data.get("glyph_patch_id") is None:
+            data.pop("glyph_patch_id", None)
+        return data
 
 
 class FreeformItemTweak(BaseModel):
@@ -262,3 +280,17 @@ class ByokConfigUpdateRequest(BaseModel):
 
 class ByokRunRequest(PromptEnvelopeBuildRequest):
     auto_convert_plain_math: bool = Field(default=True, strict=True)
+
+
+class HandChartPreviewRequest(BaseModel):
+    """手绘坐标曲线图或实验数据记录表预览与生成请求。"""
+
+    kind: Literal["chart", "table"] = "chart"
+    spec: dict | None = None
+    source: str | None = Field(default=None, max_length=MAX_CONTENT_CHARS)
+    ink_color: Literal["ink-black", "ink-blue-black", "ink-navy"] | None = None
+    body_font_id: str | None = Field(default=None, max_length=255)
+    math_font_id: str | None = Field(default=None, max_length=255)
+    dpi: int = Field(default=300, ge=72, le=300, strict=True)
+    seed: int | None = Field(default=None, strict=True)
+    response_format: Literal["png", "json"] = "png"

@@ -146,7 +146,15 @@ def _options(options, ink=None):
         raise ValueError("未知的涂改笔画")
     style = options.get("glyph_style", getattr(ink, "studio_glyph_style", {}))
     glyph_style = GlyphStyleOptions.model_validate(style).model_dump()
+    patch_id = options.get("glyph_patch_id")
+    if patch_id is not None:
+        if not isinstance(patch_id, str) or not patch_id.strip():
+            patch_id = None
+        else:
+            from .glyph_patch import validate_patch_id
+            patch_id = validate_patch_id(patch_id.strip())
     return dict(seed=seed, glyph_style=glyph_style, naturalness=natural, rhythm=r, strikethrough=s,
+                ink_color=color, glyph_patch_id=patch_id,
                 color=_COLORS.get(color, (.14, .15, .16) if preset == "screen" else (.04, .045, .05)),
                 pen_weight=1.0 if preset == "screen" else 1.12)
 
@@ -541,7 +549,7 @@ def _empty_record(row, page_rects):
                 strikethrough_count=0, overflow_pt=dict.fromkeys(("right", "bottom", "left", "top"), 0.))
 
 
-def _prepare(doc, pdf_bytes, config, contents, ink, opts):
+def _prepare(doc, pdf_bytes, config, contents, ink, opts, *, data_dir=None):
     page_rects = fillable_page_rects(doc)
     if isinstance(config, dict):
         check_template_workload(config)
@@ -555,6 +563,10 @@ def _prepare(doc, pdf_bytes, config, contents, ink, opts):
     if contents.keys() - ids:
         global_errors.append(dict(message="填写内容含有模板外的区域编号", index=None, status="INVALID_REGION"))
     results, staged, missing = [], [], set()
+    patch_id = opts.get("glyph_patch_id")
+    if patch_id and getattr(ink, "glyph_patch_id", None) != patch_id:
+        from .glyph_patch import attach_glyph_patch
+        ink = attach_glyph_patch(ink, patch_id, data_dir=data_dir)
     ink = _LayoutInk(ink)
     for index, row in enumerate(rows):
         row = row if isinstance(row, dict) else {}
@@ -619,11 +631,11 @@ def _prepare(doc, pdf_bytes, config, contents, ink, opts):
 
 
 def preflight_document(pdf_bytes: bytes, template_cfg: dict, content_map: dict[str, str],
-                       ink: FontInk, options: dict) -> dict:
+                       ink: FontInk, options: dict, *, data_dir=None) -> dict:
     """只读排版并报告逐区状态，墨迹边界使用页面绝对坐标，单位为点。"""
     opts = _options(options, ink)
     with _PDF_LOCK, pymupdf.open(stream=pdf_bytes, filetype="pdf") as doc:
-        return _prepare(doc, pdf_bytes, template_cfg, content_map, ink, opts)[0]
+        return _prepare(doc, pdf_bytes, template_cfg, content_map, ink, opts, data_dir=data_dir)[0]
 
 
 class RenderError(ValueError):
@@ -723,11 +735,11 @@ def _region_deltas(src, out, regions):
 
 
 def render_document_pdf(pdf_bytes: bytes, template_cfg: dict, content_map: dict[str, str],
-                        ink: FontInk, options: dict, *, allow_preview_fallback: bool = True) -> tuple[bytes, dict]:
+                        ink: FontInk, options: dict, *, allow_preview_fallback: bool = True, data_dir=None) -> tuple[bytes, dict]:
     """在原页副本上叠加填写区矢量；草稿的越界笔迹裁剪在填写区内。"""
     opts = _options(options, ink)
     with _PDF_LOCK, pymupdf.open(stream=pdf_bytes, filetype="pdf") as doc:
-        report, staged = _prepare(doc, pdf_bytes, template_cfg, content_map, ink, opts)
+        report, staged = _prepare(doc, pdf_bytes, template_cfg, content_map, ink, opts, data_dir=data_dir)
         if not report["ok"] and not allow_preview_fallback:
             raise RenderError(report)
         for page, rect, box in staged:

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Dices, LibraryBig, PenLine, Waves } from 'lucide-react'
 import { api, messageOf, saveBlob } from '../api/client'
-import { defaultGlyphStyle, defaults, type ExportDpi, type FontItem, type FontList, type FreeformLayout, type ImagingKind, type Options, type PaperKind, type PaperRealism, type SavedStylePreset, type StudioMode } from '../types/studio'
+import { defaultGlyphStyle, defaults, type ExportDpi, type FontItem, type FontList, type FreeformLayout, type GlyphPatchSummary, type ImagingKind, type Options, type PaperKind, type PaperRealism, type SavedStylePreset, type StudioMode } from '../types/studio'
 import { bodyControls, mathControls, rhythmControls, gestures, cleanPreset, loadPresets, parseImportedPresets, exportPresetsJson } from '../utils/stylePresets'
 
 function Slider({label,hint,value,min,max,step,change,inherited}: {inherited?:boolean;label:string;hint?:string;value:number;min:number;max:number;step:number;change:(v:number)=>void}) {
@@ -10,6 +10,7 @@ function Slider({label,hint,value,min,max,step,change,inherited}: {inherited?:bo
 }
 interface Props { mode:StudioMode; options:Options; setOptions:(o:Options)=>void; exportDpi:ExportDpi; setExportDpi:(dpi:ExportDpi)=>void
   fonts:FontList; body:string; math:string; setBody:(id:string)=>void; setMath:(id:string)=>void; manage:()=>void
+  glyphPatches?:GlyphPatchSummary[]; onOpenGlyphPatches?:()=>void
   templateRealism?:PaperRealism; setTemplateRealism?:(r:PaperRealism)=>void
   freeformLayout?:FreeformLayout; setFreeformLayout?:(layout:FreeformLayout)=>void
   freeformRealism?:PaperRealism; setFreeformRealism?:(r:PaperRealism)=>void }
@@ -176,6 +177,28 @@ export function StyleControls(p: Props) {
         <optgroup label="推荐数学 / 英数">{installed.filter(mathOnly).sort((a,b) => Number(b.id==='chenyuluoyan') - Number(a.id==='chenyuluoyan')).map(option)}</optgroup>
         <optgroup label="中文正文字体（兼含英数）">{installed.filter(f => !mathOnly(f)).map(option)}</optgroup></select></label>
       {!p.fonts.installed.length && <button className="text-button" onClick={p.manage}><LibraryBig/>打开字体管理</button>}
+      {p.onOpenGlyphPatches && (
+        <label>个人笔迹补丁
+          <span className="input-action">
+            <select
+              value={o.glyph_patch_id ?? ''}
+              onChange={e => {
+                const nextId = e.target.value || undefined
+                const next: Options = { ...o }
+                if (nextId) next.glyph_patch_id = nextId
+                else delete next.glyph_patch_id
+                p.setOptions(next)
+              }}
+            >
+              <option value="">不使用（默认字体）</option>
+              {(p.glyphPatches ?? []).map(row => (
+                <option key={row.patch_id} value={row.patch_id}>{row.name}（{row.char_count} 类 / {row.glyph_count} 变体）</option>
+              ))}
+            </select>
+            <button type="button" className="outlined nowrap-btn" onClick={p.onOpenGlyphPatches}>采集/管理</button>
+          </span>
+        </label>
+      )}
       <div className="field-grid"><label>输出预设<select value={o.preset} onChange={e=>p.setOptions({...o,preset:e.target.value as Options['preset']})}><option value="screen">屏幕</option><option value="print">打印</option></select></label>
         <label>墨色<select value={o.ink_color} onChange={e=>p.setOptions({...o,ink_color:e.target.value as Options['ink_color']})}><option value="ink-black">经典黑</option><option value="ink-blue-black">钢笔蓝黑</option><option value="ink-navy">深海蓝</option></select></label></div>
       <label>导出分辨率（纸墨 PDF 与 PNG 包）<select value={p.exportDpi} onChange={e=>p.setExportDpi(Number(e.target.value) as ExportDpi)}>
